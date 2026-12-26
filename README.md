@@ -1,5 +1,7 @@
 # baymeshtrics
 
+**https://baymeshtrics.tisuela.com**
+
 Public, read-only dashboard of **derived** health trends for the Bay Area
 Meshtastic mesh: gateways per packet, traffic vs its 7-day median, node
 degree, gateway firmware mix, talker concentration, and how many MQTT gateways
