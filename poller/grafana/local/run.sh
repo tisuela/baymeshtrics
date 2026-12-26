@@ -5,7 +5,8 @@
 #   grafana/local/run.sh stop | status | logs
 #
 # - Binds to 127.0.0.1 only; no usage reporting or update checks.
-# - AMP endpoint comes from terraform/terraform.tfstate (or BAYMESH_AMP_ENDPOINT).
+# - AMP endpoint: $BAYMESH_AMP_ENDPOINT, else `terraform output`, else the value
+#   saved by the last successful start.
 # - AWS auth: the data source reads a named profile from ~/.aws:
 #   $BAYMESH_AWS_PROFILE, else $AWS_PROFILE, else "default". Plugin processes don't inherit AWS_* env vars, so
 #   it has to be a named profile; `aws login` and SSO profiles both work. When
@@ -35,9 +36,11 @@ start() {
 
   local endpoint="${BAYMESH_AMP_ENDPOINT:-}"
   if [[ -z "$endpoint" ]]; then
-    endpoint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["outputs"]["amp_prometheus_endpoint"]["value"])' \
-      "$ROOT/terraform/terraform.tfstate")" || { echo "set BAYMESH_AMP_ENDPOINT (no terraform state)" >&2; exit 1; }
+    endpoint="$("${TERRAFORM:-terraform}" -chdir="$ROOT/terraform" output -raw amp_prometheus_endpoint 2>/dev/null)" \
+      || endpoint="$(cat "$DATA/amp-endpoint" 2>/dev/null)" \
+      || { echo "set BAYMESH_AMP_ENDPOINT (terraform output failed, no saved endpoint)" >&2; exit 1; }
   fi
+  printf '%s' "$endpoint" > "$DATA/amp-endpoint"
   local region; region="$(sed -E 's#https://aps-workspaces\.([a-z0-9-]+)\.amazonaws\.com/.*#\1#' <<<"$endpoint")"
 
   if [[ ! -d "$DATA/plugins/$PLUGIN" ]]; then

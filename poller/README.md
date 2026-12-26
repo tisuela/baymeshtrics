@@ -9,9 +9,10 @@ dashboard over the derived series.
 It feeds [baymeshtrics.tisuela.com](https://baymeshtrics.tisuela.com), whose code
 is at the root of this repo. It has been running on AWS Lambda since 2026-12-26.
 
-Nothing account-specific is tracked. Account IDs, ARNs, workspace IDs and team
-names live only in `terraform/terraform.tfvars` and the Terraform state, both
-gitignored. Keep it that way: **Terraform state contains your account number**.
+Nothing account-specific is tracked. Terraform state is in a private, versioned
+S3 bucket. The bucket name and other account values are in
+`terraform/backend.hcl` and `terraform/terraform.tfvars`, both gitignored. Keep
+it that way: **Terraform state contains your account number**.
 
 ## What Meshview already does
 
@@ -206,10 +207,15 @@ Each step creates or changes AWS resources in your account.
 ```bash
 cd poller/terraform
 cp terraform.tfvars.example terraform.tfvars   # gitignored; fill in your values
-terraform init
+cp backend.hcl.example backend.hcl             # gitignored; your state bucket
+terraform init -backend-config=backend.hcl
 terraform plan -out=tfplan            # check against the list above
 terraform apply tfplan
 ```
+
+State goes to an S3 bucket you create first: private, with versioning on.
+Terraform locks it during each run with a lock file in the same bucket. To undo
+a bad state write, restore an earlier version of `terraform/terraform.tfstate`.
 
 **2. Do the first write from your machine.** The identity needs
 `aps:RemoteWrite` (and `aps:QueryMetrics` for step 3) on the workspace. Your
@@ -345,8 +351,8 @@ grafana/local/run.sh stop | status | logs
 - Binds to `127.0.0.1` with anonymous **Viewer** access. Admin password:
   `grafana/local/data/admin-password`. Usage reporting and update checks are off.
 - Data source: the `grafana-amazonprometheus-datasource` plugin (SigV4),
-  provisioned from `grafana/local/provisioning/`. The endpoint is read from
-  `terraform/terraform.tfstate`.
+  provisioned from `grafana/local/provisioning/`. The endpoint comes from
+  `terraform output`, or the last one used if Terraform isn't available.
 - AWS auth uses a named profile from `~/.aws`: `BAYMESH_AWS_PROFILE`, else
   `AWS_PROFILE`, else `default`. Plugins don't inherit `AWS_*` env vars, so it
   must be a profile. When the session lapses, panels error until you sign in

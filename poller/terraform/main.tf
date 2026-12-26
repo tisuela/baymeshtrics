@@ -1,8 +1,7 @@
 # BayMesh derived-health poller: AMP workspace (365d retention) + ruler
 # alerts -> SNS, Lambda poller on two schedules, least-privilege IAM.
 #
-# CODE ONLY. Nothing here has been applied. Review `terraform plan`, then
-# apply yourself (see ../README.md "First live write").
+# Review `terraform plan` before every apply (see ../README.md "Deploy your own").
 #
 # Cost shape (python3 poller.py --budget): worst case ~0.79M samples/month
 # at the configured caps (~0.5M at today's ~156 gateways) + ~26k from
@@ -11,7 +10,16 @@
 # at this volume are within their free tiers / cents.
 
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.10" # S3 lock files
+
+  # Bucket and region come from backend.hcl (gitignored; the bucket name can
+  # contain the account number): terraform init -backend-config=backend.hcl
+  backend "s3" {
+    key          = "terraform/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
+  }
+
   required_providers {
     # aws_prometheus_workspace_configuration (retention + label-set limits)
     # needs a recent provider; validated against hashicorp/aws v6.75.0.

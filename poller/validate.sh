@@ -59,8 +59,11 @@ step "terraform fmt / validate"
 if [ -n "$TERRAFORM" ]; then
   check "$TERRAFORM" -chdir=terraform fmt -check -diff
   mkdir -p "$TMP/w" && cp -R poller.py prompb.py snappy_min.py sigv4.py alerts terraform "$TMP/w/"
+  # Offline and account-neutral: no real state, variables or S3 backend.
   rm -rf "$TMP/w/terraform/.terraform" "$TMP/w/terraform/build"
-  (cd "$TMP/w/terraform" && "$TERRAFORM" init -backend=false -input=false -no-color >/dev/null \
+  rm -f "$TMP"/w/terraform/{terraform.tfstate*,terraform.tfvars,backend.hcl}
+  printf 'terraform {\n  backend "local" {}\n}\n' > "$TMP/w/terraform/backend_override.tf"
+  (cd "$TMP/w/terraform" && "$TERRAFORM" init -input=false -no-color >/dev/null \
      && check "$TERRAFORM" validate -no-color)
   if [ "${1:-}" = "--plan" ]; then
     step "terraform plan (OFFLINE: fake example creds, all endpoints -> 127.0.0.1:9)"

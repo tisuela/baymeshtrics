@@ -25,7 +25,8 @@ Not an official BayMesh project.
 | `poller/alerts/`, `poller/grafana/` | Alert rules with tests, and a private Grafana dashboard |
 
 No account IDs, workspace IDs or credentials are tracked. They live in gitignored
-`terraform.tfvars` and state files, and in Vercel's project settings.
+config files, in Terraform state in a private S3 bucket, and in Vercel's project
+settings.
 
 ## How it works
 
