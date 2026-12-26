@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>baymeshtrics: Bay Area Meshtastic health trends</title>
+    <meta
+      name="description"
+      content="Long-term derived health trends for the Bay Area Meshtastic mesh, computed from the public Meshview API."
+    />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='4' cy='11' r='2' fill='%23257de0'/><circle cx='12' cy='5' r='2' fill='%23257de0'/><circle cx='12' cy='12' r='2' fill='%23257de0'/><path d='M4 11L12 5M4 11L12 12M12 5L12 12' stroke='%23257de0' stroke-width='1.2'/></svg>" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div class="page viz-root">
+      <header class="top">
+        <div>
+          <h1>baymeshtrics</h1>
+          <p class="lede">
+            Long-term health trends for the Bay Area Meshtastic mesh, derived from the public
+            <a href="https://meshview.bayme.sh/" rel="noopener">Meshview</a> API every 15 minutes.
+          </p>
+        </div>
+        <div class="range" role="group" aria-label="Time range">
+          <button type="button" data-range="7d">7 days</button>
+          <button type="button" data-range="30d">30 days</button>
+          <button type="button" data-range="90d">90 days</button>
+          <button type="button" data-range="365d">1 year</button>
+        </div>
+      </header>
+
+      <p class="asof" id="asof" aria-live="polite">Loading…</p>
+      <div class="banner" id="banner" hidden></div>
+
+      <section class="tiles" id="tiles" aria-label="Current values"></section>
+
+      <section class="group" aria-labelledby="h-eff">
+        <h2 id="h-eff">Network efficiency</h2>
+        <div class="grid" id="g-eff"></div>
+      </section>
+
+      <section class="group" aria-labelledby="h-topo">
+        <div class="group-head">
+          <h2 id="h-topo">Topology <span class="muted">(Meshview's 12-hour edge graph)</span></h2>
+          <div class="seg" role="group" aria-label="Edge type" id="edge-type">
+            <button type="button" data-type="all">All edges</button>
+            <button type="button" data-type="neighbor">Neighbor reports</button>
+            <button type="button" data-type="traceroute">Traceroute hops</button>
+          </div>
+        </div>
+        <div class="grid" id="g-topo"></div>
+      </section>
+
+      <section class="group" aria-labelledby="h-fw">
+        <h2 id="h-fw">Gateway firmware</h2>
+        <div class="grid" id="g-fw"></div>
+      </section>
+
+      <section class="group" aria-labelledby="h-talk">
+        <h2 id="h-talk">Talker concentration</h2>
+        <div class="grid" id="g-talk"></div>
+      </section>
+
+      <section class="group" aria-labelledby="h-gw">
+        <h2 id="h-gw">MQTT gateway liveness</h2>
+        <div class="grid" id="g-gw"></div>
+      </section>
+
+      <footer class="foot">
+        <h2>About</h2>
+        <p>
+          Meshview already charts raw traffic, node counts and top senders. This site only shows
+          <strong>derived</strong> trends that Meshview doesn't keep: gateways per packet, node
+          degree, gateway firmware mix, how concentrated traffic is, and how many MQTT gateways
+          have gone quiet. A poller reads the Meshview API every 15 minutes and stores the
+          results in Amazon Managed Service for Prometheus with one-year retention.
+        </p>
+        <p>
+          No location data and no per-node data are published here: gateway liveness is shown
+          only as counts, and talker concentration only as shares. For individual nodes, see
+          <a href="https://meshview.bayme.sh/" rel="noopener">Meshview</a>.
+        </p>
+        <p class="muted">
+          Not an official BayMesh project. Source:
+          <a href="https://github.com/tisuela/baymeshtrics" rel="noopener">github.com/tisuela/baymeshtrics</a>.
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
