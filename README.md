@@ -86,3 +86,7 @@ pnpm dev             # http://localhost:5173, /api/metrics served by the same ha
 3. Add the chart spec in `src/main.ts`. Assign colours by entity using slots
    1–8, never by rank.
 4. Run `pnpm test`. The query-safety tests check the rules above.
+
+## License
+
+[MIT](LICENSE)
