@@ -1,0 +1,30 @@
+alertmanager_config: |
+  # AMP Alertmanager -> one SNS topic. Rendered by terraform templatefile();
+  # ${topic_arn} / ${region} are Terraform vars, {{ }} are Alertmanager templates.
+  route:
+    receiver: sns
+    # One notification per alert name: a mass gateway outage arrives as
+    # one message listing every gateway, not one SNS publish per gateway.
+    group_by: ['alertname']
+    group_wait: 2m
+    group_interval: 30m
+    repeat_interval: 24h
+  inhibit_rules:
+    # While the poller itself is down, endpoint-failure noise adds nothing.
+    - source_matchers: ['alertname="BaymeshPollerDown"']
+      target_matchers: ['alertname="BaymeshMeshviewEndpointFailing"']
+  receivers:
+    - name: sns
+      sns_configs:
+        - topic_arn: ${topic_arn}
+          sigv4:
+            region: ${region}
+          subject: '[BayMesh] {{ .CommonLabels.alertname }} {{ .Status | toUpper }} ({{ .Alerts | len }})'
+          message: |
+            {{ range .Alerts }}{{ .Status | toUpper }}: {{ .Annotations.summary }}
+            {{ .Annotations.description }}
+
+            {{ end }}
+          attributes:
+            alertname: '{{ .CommonLabels.alertname }}'
+            severity: '{{ .CommonLabels.severity }}'

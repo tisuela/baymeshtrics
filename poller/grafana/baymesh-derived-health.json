@@ -1,0 +1,1098 @@
+{
+  "title": "BayMesh — derived mesh health",
+  "uid": "baymesh-derived-health",
+  "description": "Long-term derived health trends for the Bay Area Meshtastic mesh (source: meshview.bayme.sh API). Complements, does not duplicate, Meshview's /stats page.",
+  "tags": [
+    "baymesh",
+    "meshtastic"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "15m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Meshview stats",
+      "type": "link",
+      "url": "https://meshview.bayme.sh/stats",
+      "targetBlank": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "AMP data source",
+        "type": "datasource",
+        "query": "grafana-amazonprometheus-datasource",
+        "current": {},
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "edge_type",
+        "label": "Edge type",
+        "type": "custom",
+        "query": "all,neighbor,traceroute",
+        "current": {
+          "text": "all",
+          "value": "all"
+        },
+        "options": [
+          {
+            "text": "all",
+            "value": "all",
+            "selected": true
+          },
+          {
+            "text": "neighbor",
+            "value": "neighbor",
+            "selected": false
+          },
+          {
+            "text": "traceroute",
+            "value": "traceroute",
+            "selected": false
+          }
+        ],
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Alert status",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Gateways silent 48h–7d",
+      "description": "MQTT gateways Meshview hasn't seen for 48h–7d. Same window as the BaymeshGatewaySilent alert (which also requires the gateway to have been seen healthy since monitoring began).",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "count(((time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job=\"baymesh-poller\"}[45m])) > 172800) < 604800) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Packet volume vs 7-day median",
+      "description": "Trailing-hour packets / 7-day median (recording rule). Alerts below 40% or above 300%.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "baymesh:packets_last_hour:ratio_to_median_7d",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.4
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Gateways tracked (8d roster)",
+      "description": "MQTT gateways Meshview saw in the last 8 days. Per-gateway series are capped at 250.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_gateways_tracked{job=\"baymesh-poller\"}[20m])",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "type": "stat",
+      "id": 5,
+      "title": "Poller endpoints OK",
+      "description": "Share of Meshview endpoints whose latest fetch succeeded.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum(last_over_time(baymesh_poller_up{job=\"baymesh-poller\"}[75m])) / count(last_over_time(baymesh_poller_up{job=\"baymesh-poller\"}[75m]))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "type": "row",
+      "id": 6,
+      "title": "Network efficiency",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 7,
+      "title": "Average gateways per packet",
+      "description": "Observation rows / packets across the whole mesh: how many MQTT gateways hear a typical packet. Falling = less redundant uplink coverage. Meshview's total_seen counts observation rows, so a gateway reporting a packet twice counts twice: read it as a trend, not an exact gateway count.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_avg_gateways_per_packet{job=\"baymesh-poller\",window=\"1h\"}[20m])",
+          "legendFormat": "trailing 1h",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "last_over_time(baymesh_avg_gateways_per_packet{job=\"baymesh-poller\",window=\"1d\"}[75m])",
+          "legendFormat": "trailing 1d",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
+      "title": "Packet volume anomaly (ratio to 7-day median)",
+      "description": "Raw hourly volume is already charted by Meshview; this shows only the anomaly signal the alerts use. Dashed lines = alert thresholds.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "baymesh:packets_last_hour:ratio_to_median_7d",
+          "legendFormat": "volume / 7d median",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "transparent",
+                "value": 0.4
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 9,
+      "title": "Topology (Meshview 12h edge graph, hourly)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "Node degree percentiles — $edge_type",
+      "description": "Distinct neighbours per node in the last-12h edge graph (A→B and B→A counted once). neighbor = NeighborInfo reports; traceroute = hops seen in completed traceroutes (closest proxy for the routed backbone); all = union.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_node_degree{job=\"baymesh-poller\",type=\"$edge_type\"}[75m])",
+          "legendFormat": "{{quantile}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "Graph size — $edge_type",
+      "description": "Context for the degree percentiles.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_edge_nodes{job=\"baymesh-poller\",type=\"$edge_type\"}[75m])",
+          "legendFormat": "nodes with ≥1 edge",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "last_over_time(baymesh_edges{job=\"baymesh-poller\",type=\"$edge_type\"}[75m])",
+          "legendFormat": "distinct node pairs",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 12,
+      "title": "Gateway firmware adoption",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 13,
+      "title": "Gateway firmware mix — major.minor",
+      "description": "Share of MQTT gateways (active 7d) on each firmware line, among gateways that report a version. Meshview has a version for only ~1/3 of gateways and almost no non-gateway nodes, so this is gateway firmware, not whole-mesh.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_gateway_firmware_minor_nodes{job=\"baymesh-poller\",minor!=\"unknown\"}[75m])",
+          "legendFormat": "{{minor}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "spanNulls": 3600000,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "percent",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 14,
+      "title": "Gateway firmware mix — release",
+      "description": "Top 8 patch releases (build hash stripped); the rest fold into 'other'.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 24,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_gateway_firmware_nodes{job=\"baymesh-poller\",version!=\"unknown\"}[75m])",
+          "legendFormat": "{{version}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "spanNulls": 3600000,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "percent",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 15,
+      "title": "Gateways reporting a version",
+      "description": "Coverage of the firmware panels: if this drops, the mix is less representative.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 24,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum(last_over_time(baymesh_gateway_firmware_minor_nodes{job=\"baymesh-poller\",minor!=\"unknown\"}[75m])) / sum(last_over_time(baymesh_gateway_firmware_minor_nodes{job=\"baymesh-poller\"}[75m]))",
+          "legendFormat": "known / all",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 16,
+      "title": "Talker concentration (trailing day, hourly)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 17,
+      "title": "Share of traffic from top senders",
+      "description": "Top-N senders' share of the day's traffic. observations: exact (Meshview ranks senders by observations). packets: top-N by packets sent among the top 100 by observations, so a lower bound. Rising = a few nodes dominate airtime. No node IDs are stored: see Meshview /top for who.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_talker_share{job=\"baymesh-poller\",basis=\"observations\"}[75m])",
+          "legendFormat": "{{rank}} · observations",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "last_over_time(baymesh_talker_share{job=\"baymesh-poller\",basis=\"packets\"}[75m])",
+          "legendFormat": "{{rank}} · packets (lower bound)",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*packets.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 18,
+      "title": "MQTT gateway liveness",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "id": 19,
+      "title": "Gateways silent 48h–7d (now)",
+      "description": "Gateways currently in the alert window. Click a row to open it on Meshview.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sort_desc(((time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job=\"baymesh-poller\"}[45m])) > 172800) < 604800)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "unit": "s",
+          "links": [
+            {
+              "title": "Open on Meshview",
+              "targetBlank": true,
+              "url": "https://meshview.bayme.sh/node/${__data.fields.node_id}"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "silent for",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "job": true
+            },
+            "renameByName": {
+              "Value": "silent for",
+              "gateway": "gateway",
+              "node_id": "node_id"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 20,
+      "title": "Gateways silent >48h over time",
+      "description": "Gateways drop out of the roster after 8 days of silence.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "count((time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job=\"baymesh-poller\"}[45m])) > 172800) or vector(0)",
+          "legendFormat": "silent >48h (within 8d roster)",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "count(((time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job=\"baymesh-poller\"}[45m])) > 172800) < 604800) or vector(0)",
+          "legendFormat": "silent 48h–7d (alert window)",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "id": 21,
+      "title": "Poller health",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 22,
+      "title": "Endpoint fetch OK",
+      "description": "1 = last fetch of this Meshview endpoint succeeded.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_poller_up{job=\"baymesh-poller\"}[75m])",
+          "legendFormat": "{{endpoint}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never",
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 23,
+      "title": "Endpoint fetch time",
+      "description": "Seconds per Meshview request (incl. retries). /api/stats/top is ~17 s.",
+      "datasource": {
+        "type": "grafana-amazonprometheus-datasource",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-amazonprometheus-datasource",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "last_over_time(baymesh_poller_fetch_seconds{job=\"baymesh-poller\"}[75m])",
+          "legendFormat": "{{endpoint}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3600000,
+            "showPoints": "never"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

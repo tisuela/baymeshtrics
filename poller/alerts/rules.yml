@@ -1,0 +1,131 @@
+# AMP ruler rules for the BayMesh derived-health poller.
+# Loaded by terraform/main.tf as an aws_prometheus_rule_group_namespace.
+# Validate:  promtool check rules alerts/rules.yml
+# Unit test: promtool test rules alerts/rules_test.yml
+#
+# Staleness: the poller writes every 15 min (fast tier) or hourly, but
+# PromQL's instant lookback is 5 min, so every raw selector here is wrapped
+# in last_over_time(...[20m]) / [30m]. Without it, rules would see the
+# series as absent ~2/3 of the time and `for:` clauses would never fire.
+#
+# Cost: recording rules write 3 series every 5 min (~26k samples/month);
+# rule evaluation is billed as query samples processed (well under 1B/month).
+
+groups:
+  - name: baymesh-volume
+    interval: 5m
+    rules:
+      - record: baymesh:packets_last_hour:latest
+        expr: last_over_time(baymesh_packets_last_hour{job="baymesh-poller"}[20m])
+
+      # Non-seasonal 7-day median. Revisit after a few weeks of data: if the
+      # mesh shows a strong daily cycle, switch to a same-hour baseline.
+      - record: baymesh:packets_last_hour:median_7d
+        expr: quantile_over_time(0.5, baymesh:packets_last_hour:latest[7d])
+
+      - record: baymesh:packets_last_hour:ratio_to_median_7d
+        expr: |
+          baymesh:packets_last_hour:latest
+            / (baymesh:packets_last_hour:median_7d > 0)
+
+      - alert: BaymeshPacketVolumeLow
+        # Needs >= 1 day of history and a non-trivial baseline before it can fire.
+        expr: |
+          baymesh:packets_last_hour:ratio_to_median_7d < 0.4
+            and on() baymesh:packets_last_hour:median_7d > 100
+            and on() count_over_time(baymesh:packets_last_hour:latest[7d]) > 288
+        for: 45m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BayMesh packet volume is {{ $value | humanizePercentage }} of its 7-day median"
+          description: >-
+            Packets in the trailing hour dropped below 40% of the 7-day median for 45m.
+            Likely causes: MQTT broker or Meshview ingest trouble, many gateways offline,
+            or a regional outage. Check https://meshview.bayme.sh/stats
+
+      - alert: BaymeshPacketVolumeHigh
+        expr: |
+          baymesh:packets_last_hour:ratio_to_median_7d > 3
+            and on() baymesh:packets_last_hour:median_7d > 100
+            and on() count_over_time(baymesh:packets_last_hour:latest[7d]) > 288
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BayMesh packet volume is {{ $value | printf \"%.1f\" }}x its 7-day median"
+          description: >-
+            Trailing-hour packets above 3x the 7-day median for 30m. Possible flooding node,
+            misconfigured router, or a packet storm. Top senders: https://meshview.bayme.sh/top
+
+      - alert: BaymeshIngestStalled
+        expr: baymesh:packets_last_hour:latest == 0
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Meshview imported zero packets in the last hour"
+          description: >-
+            Meshview is reachable but reports no packets for the trailing hour.
+            MQTT ingest at mqtt.bayme.sh or the Meshview importer is likely down.
+
+  - name: baymesh-poller
+    interval: 5m
+    rules:
+      - alert: BaymeshPollerDown
+        # The fast tier always writes poller_up for this endpoint, success or not.
+        expr: absent_over_time(baymesh_poller_up{job="baymesh-poller", endpoint="gateways"}[45m])
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BayMesh poller has written nothing for 1h"
+          description: >-
+            No samples from the poller Lambda. Every other BayMesh alert is blind
+            while this fires. Check the baymesh-poller Lambda's CloudWatch logs.
+
+      - alert: BaymeshMeshviewEndpointFailing
+        expr: avg_over_time(baymesh_poller_up{job="baymesh-poller"}[3h]) < 0.5
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Meshview endpoint {{ $labels.endpoint }} failing for most polls in 3h"
+          description: >-
+            The poller could not fetch {{ $labels.endpoint }} in more than half its polls.
+            Metrics from that endpoint have gaps. Lambda logs show the HTTP error.
+
+  - name: baymesh-gateways
+    # 15m matches the fast-tier write cadence; the 7d subquery makes this
+    # the most expensive rule, so don't evaluate it more often than data changes.
+    interval: 15m
+    rules:
+      - alert: BaymeshGatewaySilent
+        # Fires when an MQTT gateway has been silent >48h, and
+        #  - stops after 7 days (the gateway is gone, not news any more), and
+        #  - only if *we* saw it healthy (<48h silent) at some point in the last 7d,
+        #    so gateways that were already dead before monitoring began don't page.
+        # [45m] lookback tolerates two missed 15-min polls without resetting `for:`.
+        # $value = seconds since Meshview last saw the gateway.
+        expr: |
+          (
+            time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller"}[45m])
+          ) > 172800
+          and
+          (
+            time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller"}[45m])
+          ) < 604800
+          and
+          min_over_time(
+            (
+              time() - last_over_time(baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller"}[45m])
+            )[7d:1h]
+          ) < 172800
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MQTT gateway {{ $labels.gateway }} silent for {{ $value | humanizeDuration }}"
+          description: >-
+            Meshview has not seen gateway {{ $labels.gateway }} for over 48h.
+            https://meshview.bayme.sh/node/{{ $labels.node_id }}

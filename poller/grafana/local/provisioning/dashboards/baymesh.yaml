@@ -1,0 +1,11 @@
+# Provisioned by grafana/local/run.sh (it copies the dashboard JSON into
+# $GF_PATHS_DATA/dashboards so the file provider doesn't walk the plugins dir).
+apiVersion: 1
+providers:
+  - name: baymesh
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: ${GF_PATHS_DATA}/dashboards

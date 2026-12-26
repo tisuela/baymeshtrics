@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Everything is optional.
+
+region           = "us-west-2"
+schedule_enabled = false # turn on after the first manual write works
+alert_email      = ""    # AWS sends a confirmation email you must click
+poller_contact   = ""    # added to the User-Agent; a URL or handle, not a personal email
+
+# Public site on Vercel (leave empty if you don't host it)
+vercel_team_slug  = ""             # e.g. "my-team"
+vercel_project    = "baymeshtrics"
+site_domain       = ""             # e.g. "health.example.com"
+site_dns_zone     = ""             # existing Route 53 zone, e.g. "example.com"
+site_cname_target = "cname.vercel-dns.com" # or the project-specific target Vercel shows

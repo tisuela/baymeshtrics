@@ -5,3 +5,16 @@ dist/
 .env.*
 *.log
 .DS_Store
+
+# Account-specific or generated: never commit
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+tfplan
+plan.bin
+.terraform/
+__pycache__/
+poller/terraform/build/
+poller/grafana/local/data/

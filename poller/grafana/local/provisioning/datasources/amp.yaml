@@ -1,0 +1,17 @@
+# Provisioned by grafana/local/run.sh. ${...} values are set by run.sh.
+apiVersion: 1
+datasources:
+  - name: BayMesh AMP
+    uid: baymesh-amp
+    type: grafana-amazonprometheus-datasource
+    access: proxy
+    url: ${BAYMESH_AMP_ENDPOINT}
+    isDefault: true
+    editable: false
+    jsonData:
+      sigV4Auth: true
+      sigV4AuthType: credentials      # shared ~/.aws files; plugins don't inherit AWS_* env
+      sigV4Profile: ${BAYMESH_AWS_PROFILE}
+      sigV4Region: ${BAYMESH_AMP_REGION}
+      httpMethod: POST
+      timeInterval: 15m               # fastest write cadence; keeps $__interval sane

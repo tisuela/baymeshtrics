@@ -1,0 +1,146 @@
+# promtool test rules alerts/rules_test.yml
+# Input series are sampled every 15m, like the poller's fast tier, so these
+# tests also prove the last_over_time() staleness wrapping works.
+rule_files:
+  - rules.yml
+
+evaluation_interval: 5m
+
+tests:
+  # ---------------------------------------------------------- gateways
+  - interval: 15m
+    input_series:
+      # A: seen continuously (last_seen == sample time).
+      - series: 'baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller",gateway="!0000000a",node_id="10"}'
+        values: '0+900x970'
+      # B: healthy for 3 days, then silent (last_seen frozen at t=3d=259200s).
+      - series: 'baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller",gateway="!0000000b",node_id="11"}'
+        values: '0+900x288 259200x681'
+      # C: already silent >48h before monitoring began -> must never page.
+      - series: 'baymesh_gateway_last_seen_timestamp_seconds{job="baymesh-poller",gateway="!0000000c",node_id="12"}'
+        values: '-200000x970'
+    alert_rule_test:
+      - eval_time: 1d          # C is 3.3d silent (inside 48h..7d) but was never seen healthy
+        alertname: BaymeshGatewaySilent
+        exp_alerts: []
+      - eval_time: 4d23h       # B silent 1d23h: not yet
+        alertname: BaymeshGatewaySilent
+        exp_alerts: []
+      - eval_time: 5d0h30m     # B >48h since 5d0h15m, but `for: 30m` not met yet
+        alertname: BaymeshGatewaySilent
+        exp_alerts: []
+      - eval_time: 5d2h        # B firing; A healthy; C excluded (never seen healthy)
+        alertname: BaymeshGatewaySilent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: baymesh-poller
+              gateway: "!0000000b"
+              node_id: "11"
+            exp_annotations:
+              summary: "MQTT gateway !0000000b silent for 2d 2h 0m 0s"
+              description: "Meshview has not seen gateway !0000000b for over 48h. https://meshview.bayme.sh/node/11"
+      - eval_time: 10d1h       # B silent >7d: aged out, resolved
+        alertname: BaymeshGatewaySilent
+        exp_alerts: []
+
+  # ---------------------------------------------------------- volume low
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_packets_last_hour{job="baymesh-poller"}'
+        values: '600x191 100x20'          # 2 days at 600/h, then drops to 100/h at t=48h
+    alert_rule_test:
+      - eval_time: 48h30m                 # pending (for: 45m)
+        alertname: BaymeshPacketVolumeLow
+        exp_alerts: []
+      - eval_time: 49h30m
+        alertname: BaymeshPacketVolumeLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: baymesh-poller
+            exp_annotations:
+              summary: "BayMesh packet volume is 16.67% of its 7-day median"
+              description: "Packets in the trailing hour dropped below 40% of the 7-day median for 45m. Likely causes: MQTT broker or Meshview ingest trouble, many gateways offline, or a regional outage. Check https://meshview.bayme.sh/stats"
+      - eval_time: 49h30m
+        alertname: BaymeshPacketVolumeHigh
+        exp_alerts: []
+
+  # ------------------------------------------- volume low needs history
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_packets_last_hour{job="baymesh-poller"}'
+        values: '600x40 100x20'           # only 10h of history: must stay quiet
+    alert_rule_test:
+      - eval_time: 14h
+        alertname: BaymeshPacketVolumeLow
+        exp_alerts: []
+
+  # ---------------------------------------------------------- volume high
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_packets_last_hour{job="baymesh-poller"}'
+        values: '600x191 2500x20'
+    alert_rule_test:
+      - eval_time: 49h
+        alertname: BaymeshPacketVolumeHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: baymesh-poller
+            exp_annotations:
+              summary: "BayMesh packet volume is 4.2x its 7-day median"
+              description: "Trailing-hour packets above 3x the 7-day median for 30m. Possible flooding node, misconfigured router, or a packet storm. Top senders: https://meshview.bayme.sh/top"
+
+  # ---------------------------------------------------------- ingest stalled
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_packets_last_hour{job="baymesh-poller"}'
+        values: '600x8 0x8'
+    alert_rule_test:
+      - eval_time: 2h45m
+        alertname: BaymeshIngestStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: baymesh-poller
+            exp_annotations:
+              summary: "Meshview imported zero packets in the last hour"
+              description: "Meshview is reachable but reports no packets for the trailing hour. MQTT ingest at mqtt.bayme.sh or the Meshview importer is likely down."
+
+  # ---------------------------------------------------------- poller down
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_poller_up{job="baymesh-poller",endpoint="gateways"}'
+        values: '1x10 _x16'               # last write at 2h30m, then nothing
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: BaymeshPollerDown
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: BaymeshPollerDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              endpoint: gateways
+              job: baymesh-poller
+            exp_annotations:
+              summary: "BayMesh poller has written nothing for 1h"
+              description: "No samples from the poller Lambda. Every other BayMesh alert is blind while this fires. Check the baymesh-poller Lambda's CloudWatch logs."
+
+  # ---------------------------------------------------------- endpoint failing
+  - interval: 15m
+    input_series:
+      - series: 'baymesh_poller_up{job="baymesh-poller",endpoint="stats_count_1h"}'
+        values: '1x8 0x16'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: BaymeshMeshviewEndpointFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              endpoint: stats_count_1h
+              job: baymesh-poller
+            exp_annotations:
+              summary: "Meshview endpoint stats_count_1h failing for most polls in 3h"
+              description: "The poller could not fetch stats_count_1h in more than half its polls. Metrics from that endpoint have gaps. Lambda logs show the HTTP error."

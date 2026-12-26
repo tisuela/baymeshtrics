@@ -1,0 +1,2 @@
+# The poller runs on AWS Lambda, not Vercel
+poller

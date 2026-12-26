@@ -8,11 +8,24 @@ degree, gateway firmware mix, talker concentration, and how many MQTT gateways
 have gone quiet.
 
 Data comes from the public [Meshview](https://meshview.bayme.sh/) API. A poller
-(separate project) reads it every 15 minutes and writes to Amazon Managed
+([`poller/`](poller/)) reads it every 15 minutes and writes to Amazon Managed
 Service for Prometheus (AMP). This site only reads from AMP. Meshview already
 charts raw traffic, node counts and top senders, so this site doesn't.
 
 Not an official BayMesh project.
+
+## What's in here
+
+| Path | What |
+|---|---|
+| `src/`, `index.html` | The page: Vite, TypeScript, uPlot |
+| `api/`, `lib/` | The one Vercel Function and its fixed list of queries |
+| `poller/` | Python poller (standard library only) that runs on AWS Lambda |
+| `poller/terraform/` | All the AWS infrastructure |
+| `poller/alerts/`, `poller/grafana/` | Alert rules with tests, and a private Grafana dashboard |
+
+No account IDs, workspace IDs or credentials are tracked. They live in gitignored
+`terraform.tfvars` and state files, and in Vercel's project settings.
 
 ## How it works
 
