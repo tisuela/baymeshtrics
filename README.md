@@ -1,4 +1,4 @@
-# baymeshtrics
+# 🌁 baymeshtrics 
 
 **https://baymeshtrics.tisuela.com**
 
@@ -12,7 +12,7 @@ Data comes from the public [Meshview](https://meshview.bayme.sh/) API. A poller
 Service for Prometheus (AMP). This site only reads from AMP. Meshview already
 charts raw traffic, node counts and top senders, so this site doesn't.
 
-Not an official BayMesh project.
+Not an official BayMesh project. I just like Obserbability and playing around with claude :3
 
 ## What's in here
 
