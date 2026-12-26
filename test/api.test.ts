@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AmpClient, AmpError, memoizeCredentials, regionFromEndpoint, type PromSample } from "../lib/amp.js";
+import { AmpClient, AmpError, memoizeCredentials, regionFromEndpoint, splitRange, type PromSample } from "../lib/amp.js";
 import { handleMetrics } from "../lib/handler.js";
 import { alignRange, buildPayload, publicLabels, toSeries } from "../lib/payload.js";
 import { chartQueries, RANGES, statQueries, type RangeKey } from "../lib/queries.js";
@@ -141,16 +141,21 @@ describe("queries", () => {
     }
   });
 
-  it("ranges stay around 700 points", () => {
-    for (const { seconds, step } of Object.values(RANGES)) expect(seconds / step).toBeLessThanOrEqual(800);
+  it("ranges stay under 1500 points", () => {
+    for (const { seconds, step } of Object.values(RANGES)) expect(seconds / step).toBeLessThanOrEqual(1500);
   });
 });
 
 describe("payload shaping", () => {
-  it("aligns end to the step", () => {
-    const { start, end, step } = alignRange(1798265220, "30d");
-    expect(end % step).toBe(0);
-    expect(end - start).toBe(30 * 86400);
+  it("every range starts and ends on a multiple of its step (AMP snaps to that grid)", () => {
+    const now = 1798265220;
+    for (const r of Object.keys(RANGES) as RangeKey[]) {
+      const { start, end, step } = alignRange(now, r);
+      expect(now - end).toBeLessThan(step);
+      expect(end % step).toBe(0);
+      expect(start % step).toBe(0);
+      for (const [s, e] of splitRange(start, end, step)) expect([s % step, e % step]).toEqual([0, 0]);
+    }
   });
 
   it("maps samples onto the grid; NaN becomes null", () => {
@@ -195,6 +200,44 @@ describe("AMP client", () => {
     expect(h.authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/\d{8}\/us-west-2\/aps\/aws4_request, SignedHeaders=[^,]*content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token/);
     expect(h["x-amz-security-token"]).toBe("tok");
     expect(seen!.init.body).toBe("query=up%7Bjob%3D%22x%22%7D&time=1798265220");
+  });
+
+  it("no range asks AMP for more than its 95-day limit, and chunks cover the grid exactly once", () => {
+    for (const r of Object.keys(RANGES) as RangeKey[]) {
+      const { start, end, step } = alignRange(1798265220, r);
+      const points = splitRange(start, end, step).flatMap(([s, e]) => {
+        expect(e - s).toBeLessThanOrEqual(95 * 86400);
+        return Array.from({ length: (e - s) / step + 1 }, (_, i) => s + i * step);
+      });
+      expect(points).toEqual(Array.from({ length: (end - start) / step + 1 }, (_, i) => start + i * step));
+    }
+  });
+
+  it("joins chunks into one series per label set", async () => {
+    const fetchImpl = (async (_u: URL, init: RequestInit) => {
+      const s = Number(new URLSearchParams(String(init.body)).get("start"));
+      const result = ["all", "neighbor"].map((type) => ({ metric: { type }, values: [[s, "1"]] }));
+      return new Response(JSON.stringify({ status: "success", data: { result } }));
+    }) as unknown as typeof fetch;
+    const c = new AmpClient({ endpoint, region: "us-west-2", credentials: creds, fetchImpl });
+    const { start, end, step } = alignRange(1798265220, "365d");
+    const out = await c.queryRange("up", start, end, step);
+    expect(out.map((s) => s.metric.type)).toEqual(["all", "neighbor"]);
+    expect(out[0].values!.map(([t]) => t)).toEqual(splitRange(start, end, step).map(([s]) => s));
+  });
+
+  it("retries a transient failure once, and never a 4xx", async () => {
+    const run = async (first: () => Response) => {
+      let n = 0;
+      const fetchImpl = (async () =>
+        n++ === 0 ? first() : new Response(JSON.stringify({ status: "success", data: { result: [] } }))) as unknown as typeof fetch;
+      const c = new AmpClient({ endpoint, region: "us-west-2", credentials: creds, fetchImpl });
+      await c.query("up", 1).catch(() => {});
+      return n;
+    };
+    expect(await run(() => new Response("", { status: 503 }))).toBe(2);
+    expect(await run(() => { throw new TypeError("fetch failed"); })).toBe(2);
+    expect(await run(() => new Response("", { status: 400 }))).toBe(1);
   });
 
   it("raises on HTTP errors", async () => {

@@ -18,8 +18,8 @@ export interface RangeSpec {
 export const RANGES: Record<RangeKey, RangeSpec> = {
   "7d": { seconds: 7 * 86400, step: 15 * 60 },
   "30d": { seconds: 30 * 86400, step: 3600 },
-  "90d": { seconds: 90 * 86400, step: 3 * 3600 },
-  "365d": { seconds: 365 * 86400, step: 12 * 3600 },
+  "90d": { seconds: 90 * 86400, step: 2 * 3600 },
+  "365d": { seconds: 365 * 86400, step: 6 * 3600 },
 };
 
 export const DEFAULT_RANGE: RangeKey = "30d";
@@ -101,7 +101,7 @@ export function chartQueries(range: RangeKey): ChartDef[] {
     },
     {
       id: "talkers",
-      queries: [{ id: "share", expr: `last_over_time(baymesh_talker_share{${JOB}}[${slow}])` }],
+      queries: [{ id: "share", expr: `last_over_time(baymesh_talker_share{${JOB},basis="observations"}[${slow}])` }],
     },
     {
       id: "silentGateways",

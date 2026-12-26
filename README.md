@@ -30,7 +30,8 @@ browser ──> Vercel CDN ──(cache miss, ≤ ~6/h per range)──> /api/me
   (`window, type, quantile, minor, rank, basis`). Tests enforce both.
 - **Cached.** Responses carry `Vercel-CDN-Cache-Control: max-age=600,
   stale-while-revalidate=3600`, so AMP query load stays flat whatever the
-  traffic: about 20 small queries per range every 10 minutes at most. Errors are
+  traffic: at most ~20 small queries per range every 10 minutes (~60 for the 1-year
+  range, because AMP caps one query at 95 days). Errors are
   cached for 60 s so failures can't turn into a query storm.
 - **No AWS keys.** In production the function exchanges its Vercel OIDC token
   for 1-hour credentials (`AssumeRoleWithWebIdentity`). The role trusts only

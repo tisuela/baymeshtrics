@@ -33,7 +33,9 @@ function num(s: string): number | null {
 
 export function alignRange(nowS: number, range: RangeKey): { start: number; end: number; step: number } {
   const { seconds, step } = RANGES[range];
-  const end = Math.floor(nowS / step) * step; // aligned, so cached responses line up
+  // Must sit on multiples of the step: AMP silently snaps query_range times
+  // down to that grid, so any other start would mislabel every point.
+  const end = Math.floor(nowS / step) * step;
   return { start: end - seconds, end, step };
 }
 

@@ -39,6 +39,21 @@ export function regionFromEndpoint(endpoint: string): string {
   return m[1];
 }
 
+const MAX_QUERY_SECONDS = 90 * 86400;
+
+export function splitRange(start: number, end: number, step: number): [number, number][] {
+  const span = Math.floor(MAX_QUERY_SECONDS / step) * step;
+  const out: [number, number][] = [];
+  // Next chunk starts one step after the last one ended: no gap, no overlap.
+  for (let s = start; s <= end; s += span + step) out.push([s, Math.min(s + span, end)]);
+  return out;
+}
+
+// Worth one more try: a network drop, throttling, or a server error.
+function transient(e: unknown): boolean {
+  return !(e instanceof AmpError) || e.status === 429 || e.status >= 500;
+}
+
 export class AmpClient {
   private readonly url: URL;
   private readonly signer: SignatureV4;
@@ -54,25 +69,45 @@ export class AmpClient {
       sha256: Sha256,
     });
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.timeoutMs = opts.timeoutMs ?? 15_000;
+    this.timeoutMs = opts.timeoutMs ?? 10_000;
   }
 
   async query(expr: string, time: number): Promise<PromSample[]> {
     return this.call("api/v1/query", { query: expr, time: String(time) });
   }
 
+  // AMP rejects a query_range longer than 95 days, so longer ranges are split
+  // into chunks on the same step grid and joined per series.
   async queryRange(expr: string, start: number, end: number, step: number): Promise<PromSample[]> {
-    return this.call("api/v1/query_range", {
-      query: expr,
-      start: String(start),
-      end: String(end),
-      step: String(step),
-    });
+    const chunks = await Promise.all(
+      splitRange(start, end, step).map(([s, e]) =>
+        this.call("api/v1/query_range", { query: expr, start: String(s), end: String(e), step: String(step) }),
+      ),
+    );
+    if (chunks.length === 1) return chunks[0];
+    const merged = new Map<string, PromSample>();
+    for (const sample of chunks.flat()) {
+      const key = JSON.stringify(Object.entries(sample.metric).sort(([a], [b]) => (a < b ? -1 : 1)));
+      const seen = merged.get(key);
+      if (seen) seen.values!.push(...(sample.values ?? []));
+      else merged.set(key, { metric: sample.metric, values: [...(sample.values ?? [])] });
+    }
+    return [...merged.values()];
   }
 
   // POST with a form body: the body is hashed as-is, so there's no
   // query-string canonicalisation to get wrong.
   private async call(apiPath: string, params: Record<string, string>): Promise<PromSample[]> {
+    try {
+      return await this.callOnce(apiPath, params);
+    } catch (e) {
+      if (!transient(e)) throw e;
+      await new Promise((r) => setTimeout(r, 200 + Math.random() * 300));
+      return this.callOnce(apiPath, params);
+    }
+  }
+
+  private async callOnce(apiPath: string, params: Record<string, string>): Promise<PromSample[]> {
     const target = new URL(apiPath, this.url);
     const body = new URLSearchParams(params).toString();
     const signed = await this.signer.sign({

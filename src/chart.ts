@@ -4,7 +4,7 @@ export type Fmt = (v: number) => string;
 
 export interface LineSpec {
   label: string;
-  slot: number; // categorical slot 1–8, fixed per entity
+  slot: number; // categorical slot 1–8, fixed per entity; 0 = neutral ("other")
   dashed?: boolean;
   values: (number | null)[];
 }
@@ -17,7 +17,9 @@ export interface ChartSpec {
   series: LineSpec[];
   thresholds?: { value: number; label: string }[];
   yMin?: number;
-  yMax?: number;
+  yMax?: number; // fixed top
+  yMaxAtLeast?: number; // top never drops below this, but grows with the data
+  wide?: boolean;
   emptyText?: string;
   note?: string;
 }
@@ -65,6 +67,23 @@ function tooltipPlugin(spec: ChartSpec, labels: string[]): uPlot.Plugin {
         tip.hidden = true;
         u.over.appendChild(tip);
         u.over.addEventListener("mouseleave", () => (tip.hidden = true));
+        // Same readout from the keyboard: arrows step, Home/End jump, Esc hides.
+        const host = u.root.parentElement!;
+        const last = () => u.data[0].length - 1;
+        const go = (i: number) => {
+          const idx = Math.max(0, Math.min(last(), i));
+          u.setCursor({ left: u.valToPos(u.data[0][idx], "x"), top: u.over.clientHeight / 2 });
+        };
+        const hide = () => u.setCursor({ left: -10, top: -10 });
+        host.addEventListener("keydown", (e) => {
+          const cur = u.cursor.idx ?? last() + 1;
+          const to = { ArrowLeft: cur - 1, ArrowRight: cur + 1, Home: 0, End: last() }[e.key];
+          if (to !== undefined) go(to);
+          else if (e.key === "Escape") hide();
+          else return;
+          e.preventDefault();
+        });
+        host.addEventListener("blur", hide);
       },
       setCursor: (u) => {
         const idx = u.cursor.idx;
@@ -107,6 +126,7 @@ function thresholdPlugin(spec: ChartSpec): uPlot.Plugin {
         ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
         ctx.font = `${11 * devicePixelRatio}px system-ui, sans-serif`;
         ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
         for (const t of spec.thresholds) {
           const y = Math.round(u.valToPos(t.value, "y", true));
           if (y < u.bbox.top || y > u.bbox.top + u.bbox.height) continue;
@@ -120,6 +140,14 @@ function thresholdPlugin(spec: ChartSpec): uPlot.Plugin {
       },
     },
   };
+}
+
+// Mark only samples with no neighbour on either side: a line can't show those.
+function isolated(u: uPlot, si: number): number[] {
+  const v = u.data[si];
+  const out: number[] = [];
+  for (let i = 0; i < v.length; i++) if (v[i] != null && v[i - 1] == null && v[i + 1] == null) out.push(i);
+  return out;
 }
 
 function dataTable(ts: number[], spec: ChartSpec): HTMLElement {
@@ -154,6 +182,8 @@ function dataTable(ts: number[], spec: ChartSpec): HTMLElement {
   return details;
 }
 
+const MIN_POINTS = 4; // fewer than this says nothing about a trend
+
 export interface Rendered {
   destroy(): void;
 }
@@ -166,8 +196,9 @@ export function renderChart(host: HTMLElement, tsAll: number[], specIn: ChartSpe
   host.appendChild(card);
 
   const trimmed = specIn.series.length ? trim(tsAll, specIn.series) : null;
-  if (!trimmed) {
-    card.appendChild(el("div", "empty", specIn.emptyText ?? "No data in this range yet."));
+  if (!trimmed || trimmed.ts.length < MIN_POINTS) {
+    const why = trimmed ? "Not enough history for this range yet. Try a shorter one." : "No data in this range yet.";
+    card.appendChild(el("div", "empty", specIn.emptyText ?? why));
     return { destroy() {} };
   }
   const spec = { ...specIn, series: trimmed.series };
@@ -175,6 +206,9 @@ export function renderChart(host: HTMLElement, tsAll: number[], specIn: ChartSpe
   const labels = spec.series.map((s) => s.label);
 
   const plotEl = el("div", "plot");
+  plotEl.tabIndex = 0;
+  plotEl.setAttribute("role", "group");
+  plotEl.setAttribute("aria-label", `${spec.title}, line chart. Arrow keys read values; the data table follows.`);
   card.appendChild(plotEl);
 
   // Legend for 2+ series; line keys mirror the marks (solid/dashed).
@@ -184,7 +218,9 @@ export function renderChart(host: HTMLElement, tsAll: number[], specIn: ChartSpe
       const li = el("li");
       const key = el("span", s.dashed ? "key dashed" : "key");
       key.style.borderTopColor = css(`--series-${s.slot}`);
+      const latest = s.values.findLast((v) => v != null);
       li.append(key, document.createTextNode(s.label));
+      if (latest != null) li.appendChild(el("b", undefined, spec.fmt(latest)));
       ul.appendChild(li);
     }
     card.appendChild(ul);
@@ -208,8 +244,7 @@ export function renderChart(host: HTMLElement, tsAll: number[], specIn: ChartSpe
       y: {
         range: (_u, min, max) => {
           const lo = spec.yMin ?? Math.min(0, min);
-          let hi = spec.yMax ?? (max > lo ? max + (max - lo) * 0.12 : lo + 1);
-          for (const t of spec.thresholds ?? []) if (t.value * 1.15 > hi && t.value < max * 3) hi = t.value * 1.15;
+          const hi = spec.yMax ?? Math.max(max > lo ? max + (max - lo) * 0.12 : lo + 1, spec.yMaxAtLeast ?? 0);
           return [lo, hi];
         },
       },
@@ -232,7 +267,7 @@ export function renderChart(host: HTMLElement, tsAll: number[], specIn: ChartSpe
         stroke: css(`--series-${s.slot}`),
         width: 2,
         dash: s.dashed ? [6, 4] : undefined,
-        points: { size: 6, width: 2, fill: surface },
+        points: { show: false, filter: isolated, size: 6, width: 2, fill: surface },
         spanGaps: false,
       })),
     ],

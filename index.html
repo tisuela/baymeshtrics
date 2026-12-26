@@ -8,17 +8,24 @@
       name="description"
       content="Long-term derived health trends for the Bay Area Meshtastic mesh, computed from the public Meshview API."
     />
+    <meta property="og:title" content="baymeshtrics" />
+    <meta property="og:description" content="Long-term health trends for the Bay Area Meshtastic mesh." />
+    <meta property="og:url" content="https://baymeshtrics.tisuela.com/" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='4' cy='11' r='2' fill='%23257de0'/><circle cx='12' cy='5' r='2' fill='%23257de0'/><circle cx='12' cy='12' r='2' fill='%23257de0'/><path d='M4 11L12 5M4 11L12 12M12 5L12 12' stroke='%23257de0' stroke-width='1.2'/></svg>" />
     <script type="module" src="/src/main.ts"></script>
   </head>
-  <body>
-    <div class="page viz-root">
+  <body class="viz-root">
+    <div class="page">
       <header class="top">
         <div>
           <h1>baymeshtrics</h1>
           <p class="lede">
-            Long-term health trends for the Bay Area Meshtastic mesh, derived from the public
-            <a href="https://meshview.bayme.sh/" rel="noopener">Meshview</a> API every 15 minutes.
+            How the Bay Area Meshtastic mesh is doing over time, derived from the public
+            <a href="https://meshview.bayme.sh/" rel="noopener">Meshview</a> API. Gateways are the
+            nodes that pass what they hear over radio on to the internet.
           </p>
         </div>
         <div class="range" role="group" aria-label="Time range">
@@ -34,36 +41,26 @@
 
       <section class="tiles" id="tiles" aria-label="Current values"></section>
 
-      <section class="group" aria-labelledby="h-eff">
-        <h2 id="h-eff">Network efficiency</h2>
-        <div class="grid" id="g-eff"></div>
+      <section class="group" aria-labelledby="h-traffic">
+        <h2 id="h-traffic">Traffic</h2>
+        <div class="grid" id="g-traffic"></div>
+      </section>
+
+      <section class="group" aria-labelledby="h-gw">
+        <h2 id="h-gw">Gateways</h2>
+        <div class="grid" id="g-gw"></div>
       </section>
 
       <section class="group" aria-labelledby="h-topo">
         <div class="group-head">
-          <h2 id="h-topo">Topology <span class="muted">(Meshview's 12-hour edge graph)</span></h2>
-          <div class="seg" role="group" aria-label="Edge type" id="edge-type">
-            <button type="button" data-type="all">All edges</button>
+          <h2 id="h-topo">Connections between nodes</h2>
+          <div class="seg" role="group" aria-label="Which connections to show" id="edge-type">
+            <button type="button" data-type="all">All</button>
             <button type="button" data-type="neighbor">Neighbor reports</button>
-            <button type="button" data-type="traceroute">Traceroute hops</button>
+            <button type="button" data-type="traceroute">Traceroutes</button>
           </div>
         </div>
         <div class="grid" id="g-topo"></div>
-      </section>
-
-      <section class="group" aria-labelledby="h-fw">
-        <h2 id="h-fw">Gateway firmware</h2>
-        <div class="grid" id="g-fw"></div>
-      </section>
-
-      <section class="group" aria-labelledby="h-talk">
-        <h2 id="h-talk">Talker concentration</h2>
-        <div class="grid" id="g-talk"></div>
-      </section>
-
-      <section class="group" aria-labelledby="h-gw">
-        <h2 id="h-gw">MQTT gateway liveness</h2>
-        <div class="grid" id="g-gw"></div>
       </section>
 
       <footer class="foot">
